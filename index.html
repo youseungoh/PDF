@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF Split &amp; Merging</title>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" onerror="document.write('\x3Cscript src=\x22https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js\x22>\x3C/script>')"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="document.write('\x3Cscript src=\x22https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js\x22>\x3C/script>')"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" onerror="document.write('\x3Cscript src=\x22https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js\x22>\x3C/script>')"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.469.0/lucide.min.js" onerror="document.write('\x3Cscript src=\x22https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js\x22>\x3C/script>')"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --font-d: 'Instrument Sans', sans-serif;
+  --font-b: 'Noto Sans KR', sans-serif;
+  --r-sm: 8px; --r-md: 14px; --r-lg: 20px;
+  --t: .2s cubic-bezier(.4,0,.2,1);
+}
+[data-theme="light"] {
+  --bg: #ffffff; --bg2: #f7f8f9; --surface: #ffffff; --surface2: #f7f8f9;
+  --border: #e5e8eb; --border-hi: #03c75a;
+  --tx: #191e23; --tx2: #5a6065; --txm: #a3a8ad;
+  --ac: #03c75a; --ac-bg: rgba(3,199,90,.08); --ac-inv: #ffffff;
+  --danger: #d93025; --ok: #03c75a;
+  --shadow: 0 1px 3px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.03);
+  --shadow-lg: 0 12px 48px rgba(0,0,0,.10);
+  --prev-bg: #f0f2f4;
+}
+[data-theme="dark"] {
+  --bg: #fafbfc; --bg2: #f0f2f4; --surface: #ffffff; --surface2: #f5f7f8;
+  --border: #dde1e5; --border-hi: #02b150;
+  --tx: #191e23; --tx2: #4a5055; --txm: #8a9095;
+  --ac: #02b150; --ac-bg: rgba(2,177,80,.10); --ac-inv: #ffffff;
+  --danger: #c0392b; --ok: #02b150;
+  --shadow: 0 1px 3px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04);
+  --shadow-lg: 0 12px 48px rgba(0,0,0,.12);
+  --prev-bg: #e8ebee;
+}
+html { scroll-behavior: smooth; background: var(--bg); }
+body { font-family: var(--font-b); background: var(--bg); color: var(--tx); min-height: 100vh; transition: background var(--t), color var(--t); }
+
+/* header */
+.sh { position: sticky; top:0; z-index:100; background: var(--surface); border-bottom: 1px solid var(--border); transition: background var(--t), border-color var(--t); }
+.shi { max-width: 920px; margin: 0 auto; padding: 0 24px; height: 56px; display:flex; align-items:center; justify-content:space-between; }
+.logo { display:flex; align-items:center; gap:10px; font-family:var(--font-d); font-size:1rem; font-weight:700; color:var(--tx); letter-spacing:-.3px; }
+.logo-box { width:28px; height:28px; background:var(--ac); border-radius:7px; display:flex; align-items:center; justify-content:center; color:var(--ac-inv); }
+
+/* theme btn */
+.tt { width:36px; height:36px; border-radius:50%; border:1px solid var(--border); background:var(--surface2); color:var(--tx2); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all var(--t); }
+.tt:hover { border-color:var(--border-hi); color:var(--tx); }
+
+/* main */
+.main { max-width:920px; margin:0 auto; padding:36px 24px 80px; }
+
+/* mode tabs */
+.mtabs { display:flex; gap:4px; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:5px; margin-bottom:28px; box-shadow:var(--shadow); }
+.mtab { flex:1; display:flex; align-items:center; justify-content:center; gap:7px; padding:9px 16px; border-radius:calc(var(--r-lg) - 4px); border:none; background:none; color:var(--tx2); font-family:var(--font-b); font-size:.85rem; font-weight:500; cursor:pointer; transition:all var(--t); white-space:nowrap; }
+.mtab:hover { color:var(--tx); background:var(--ac-bg); }
+.mtab.active { background:var(--ac); color:var(--ac-inv); box-shadow:0 2px 8px rgba(0,0,0,.13); }
+
+/* panels */
+.panel { display:none; }
+.panel.active { display:block; animation:fadeUp .22s ease; }
+@keyframes fadeUp { from{opacity:0;transform:translateY(7px)} to{opacity:1;transform:translateY(0)} }
+
+/* card */
+.card { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:22px; box-shadow:var(--shadow); transition:background var(--t),border-color var(--t); }
+.card+.card { margin-top:14px; }
+.slabel { font-family:var(--font-d); font-size:.68rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--txm); margin-bottom:13px; }
+
+/* dropzone */
+.dz { border:1.5px dashed var(--border); border-radius:var(--r-md); padding:42px 22px; text-align:center; cursor:pointer; transition:all var(--t); background:var(--surface2); }
+.dz:hover,.dz.over { border-color:var(--border-hi); background:var(--ac-bg); }
+.dz-ico { width:42px; height:42px; border-radius:11px; background:var(--ac-bg); display:flex; align-items:center; justify-content:center; margin:0 auto 13px; color:var(--tx2); transition:all var(--t); }
+.dz:hover .dz-ico { background:var(--ac); color:var(--ac-inv); }
+.dz h3 { font-size:.88rem; font-weight:600; margin-bottom:4px; }
+.dz p { font-size:.78rem; color:var(--txm); }
+input[type="file"] { display:none; }
+
+/* file chip */
+.fchip { display:flex; align-items:center; gap:11px; padding:11px 13px; background:var(--surface2); border:1px solid var(--border); border-radius:var(--r-sm); margin-top:9px; }
+.fchip-ico { width:34px; height:34px; background:var(--ac-bg); border-radius:7px; display:flex; align-items:center; justify-content:center; color:var(--tx2); flex-shrink:0; }
+.fchip-info { flex:1; min-width:0; }
+.fchip-name { font-size:.83rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.fchip-meta { font-size:.73rem; color:var(--txm); margin-top:2px; }
+.fchip-rm { width:26px; height:26px; border-radius:6px; border:none; background:none; color:var(--txm); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all var(--t); flex-shrink:0; }
+.fchip-rm:hover { background:var(--ac-bg); color:var(--danger); }
+
+/* sub tabs */
+.stabs { display:flex; gap:4px; margin-bottom:18px; flex-wrap:wrap; }
+.stab { padding:7px 13px; border-radius:var(--r-sm); border:1px solid var(--border); background:none; color:var(--tx2); font-family:var(--font-b); font-size:.78rem; font-weight:500; cursor:pointer; transition:all var(--t); display:flex; align-items:center; gap:5px; }
+.stab:hover { border-color:var(--border-hi); color:var(--tx); }
+.stab.active { border-color:var(--border-hi); background:var(--ac); color:var(--ac-inv); }
+
+.opane { display:none; }
+.opane.active { display:block; }
+
+/* field */
+.flabel { font-size:.77rem; font-weight:500; color:var(--tx2); margin-bottom:5px; display:block; }
+.fhint { font-size:.72rem; color:var(--txm); margin-top:5px; line-height:1.5; }
+input[type="text"],input[type="number"] { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:var(--r-sm); padding:10px 12px; color:var(--tx); font-family:var(--font-b); font-size:.875rem; outline:none; transition:border-color var(--t); }
+input:focus { border-color:var(--border-hi); }
+
+/* page grid */
+.pg-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:11px; flex-wrap:wrap; gap:8px; }
+.gacts { display:flex; gap:5px; }
+.ghost { padding:5px 10px; border-radius:var(--r-sm); border:1px solid var(--border); background:none; color:var(--tx2); font-family:var(--font-b); font-size:.74rem; cursor:pointer; transition:all var(--t); }
+.ghost:hover { border-color:var(--border-hi); color:var(--tx); }
+.pg-right { display:flex; align-items:center; gap:7px; }
+.badge { display:inline-flex; align-items:center; padding:3px 8px; border-radius:20px; background:var(--ac-bg); border:1px solid var(--border); font-size:.71rem; font-weight:500; color:var(--tx2); }
+
+.pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(82px,1fr)); gap:9px; max-height:300px; overflow-y:auto; padding:2px 2px 6px; }
+.pgrid::-webkit-scrollbar{width:4px} .pgrid::-webkit-scrollbar-track{background:transparent} .pgrid::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+.pcard { position:relative; border:1.5px solid var(--border); border-radius:var(--r-sm); background:var(--surface2); overflow:hidden; cursor:pointer; transition:all var(--t); user-select:none; }
+.pcard:hover { border-color:var(--border-hi); transform:translateY(-2px); box-shadow:var(--shadow); }
+.pcard.sel { border-color:var(--ac); background:var(--ac-bg); }
+.pcard canvas,.pcard .ph { width:100%; aspect-ratio:3/4; display:block; }
+.pcard .ph { background:var(--prev-bg); display:flex; align-items:center; justify-content:center; color:var(--txm); }
+.pcard .pnum { font-size:.69rem; font-weight:500; color:var(--tx2); text-align:center; padding:5px 0; }
+.pcard.sel .pnum { color:var(--ac); font-weight:600; }
+.pcard .chk { position:absolute; top:4px; right:4px; width:16px; height:16px; background:var(--ac); border-radius:50%; display:none; align-items:center; justify-content:center; color:var(--ac-inv); }
+.pcard.sel .chk { display:flex; }
+
+/* preview btn */
+.prev-btn { display:inline-flex; align-items:center; gap:5px; padding:6px 11px; border-radius:var(--r-sm); border:1px solid var(--border); background:none; color:var(--tx2); font-family:var(--font-b); font-size:.76rem; cursor:pointer; transition:all var(--t); }
+.prev-btn:hover { border-color:var(--border-hi); color:var(--tx); }
+.prev-btn:disabled { opacity:.35; cursor:not-allowed; }
+
+/* modal */
+.overlay { position:fixed; inset:0; background:rgba(0,0,0,.55); backdrop-filter:blur(5px); z-index:200; display:none; align-items:center; justify-content:center; padding:16px; }
+.overlay.show { display:flex; animation:fi .18s ease; }
+@keyframes fi { from{opacity:0}to{opacity:1} }
+.modal { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); width:100%; max-width:1100px; max-height:92vh; overflow:hidden; display:flex; flex-direction:column; box-shadow:var(--shadow-lg); animation:si .2s cubic-bezier(.4,0,.2,1); }
+@keyframes si { from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)} }
+.mhead { padding:14px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-shrink:0; }
+.mhead h3 { font-size:.95rem; font-weight:600; color:var(--tx); }
+.msize { display:flex; gap:4px; margin-left:auto; background:var(--bg2); padding:3px; border-radius:8px; }
+.msize button { padding:5px 12px; border:none; background:none; color:var(--txm); font-family:inherit; font-size:.75rem; cursor:pointer; border-radius:6px; transition:all var(--t); font-weight:500; }
+.msize button.active { background:var(--surface); color:var(--ac); box-shadow:0 1px 3px rgba(0,0,0,.06); font-weight:600; }
+.mclose { background:none; border:none; cursor:pointer; color:var(--txm); padding:6px; border-radius:6px; display:flex; transition:all var(--t); }
+.mclose:hover { background:var(--bg2); color:var(--tx); }
+.mbody { flex:1; overflow-y:auto; padding:20px; display:grid; gap:16px; align-content:start; }
+.mbody.size-m { grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); }
+.mbody.size-l { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
+.mbody::-webkit-scrollbar { width:8px; }
+.mbody::-webkit-scrollbar-track { background:var(--bg2); border-radius:4px; }
+.mbody::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+.mbody::-webkit-scrollbar-thumb:hover { background:var(--txm); }
+.pv-card { background:var(--prev-bg); border:1px solid var(--border); border-radius:8px; padding:8px; display:flex; flex-direction:column; align-items:center; gap:6px; transition:transform var(--t), box-shadow var(--t); }
+.pv-card:hover { transform:translateY(-2px); box-shadow:0 4px 12px rgba(0,0,0,.08); }
+.pv-card canvas { width:100%; height:auto; border-radius:4px; box-shadow:0 1px 4px rgba(0,0,0,.12); background:#fff; display:block; }
+.pv-card .pv-num { font-size:.75rem; color:var(--tx2); font-weight:600; font-family:var(--font-d); letter-spacing:.04em; }
+@keyframes spin { to { transform:rotate(360deg) } }
+
+/* merge list */
+.mlist { display:flex; flex-direction:column; gap:7px; }
+.mitem { display:flex; align-items:center; gap:9px; padding:10px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:var(--r-sm); transition:box-shadow var(--t); }
+.mitem.drag-over { box-shadow:0 0 0 2px var(--border-hi); }
+.mi-drag { color:var(--txm); cursor:grab; flex-shrink:0; }
+.mi-ico { color:var(--tx2); flex-shrink:0; }
+.mi-info { flex:1; min-width:0; }
+.mi-name { font-size:.82rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mi-meta { font-size:.72rem; color:var(--txm); margin-top:2px; }
+.mi-rm { width:26px; height:26px; border-radius:6px; border:none; background:none; color:var(--txm); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all var(--t); flex-shrink:0; }
+.mi-rm:hover { background:var(--ac-bg); color:var(--danger); }
+.mempty { text-align:center; padding:28px; color:var(--txm); font-size:.82rem; border:1.5px dashed var(--border); border-radius:var(--r-sm); }
+
+/* buttons */
+.btn-p { width:100%; padding:13px; border-radius:var(--r-md); border:none; background:var(--ac); color:var(--ac-inv); font-family:var(--font-b); font-size:.88rem; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:7px; transition:all var(--t); margin-top:18px; box-shadow:0 2px 8px rgba(3,199,90,.22); }
+.btn-p:hover { opacity:.92; transform:translateY(-1px); box-shadow:0 4px 14px rgba(3,199,90,.32); }
+.btn-p:active { transform:translateY(0); }
+.btn-p:disabled { opacity:.3; cursor:not-allowed; transform:none; }
+
+/* divider */
+.div { height:1px; background:var(--border); margin:18px 0; }
+
+/* progress */
+.prog { margin-top:14px; display:none; }
+.prog.show { display:block; }
+.prog-track { height:3px; background:var(--border); border-radius:2px; overflow:hidden; margin-bottom:7px; }
+.prog-fill { height:100%; background:var(--ac); border-radius:2px; width:0%; transition:width .35s ease; }
+.prog-lbl { font-size:.76rem; color:var(--txm); }
+
+/* results */
+.rlist { display:flex; flex-direction:column; gap:7px; margin-top:14px; }
+.ritem { display:flex; align-items:center; gap:9px; padding:11px 13px; background:var(--surface2); border:1px solid var(--border); border-radius:var(--r-sm); animation:fadeUp .2s ease; }
+.ri-ico { color:var(--ok); flex-shrink:0; }
+.ri-info { flex:1; min-width:0; }
+.ri-name { font-size:.82rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ri-meta { font-size:.72rem; color:var(--txm); margin-top:2px; }
+.ri-dl { display:inline-flex; align-items:center; gap:5px; padding:6px 12px; border-radius:var(--r-sm); background:var(--ac); color:var(--ac-inv); text-decoration:none; font-size:.76rem; font-weight:600; transition:all var(--t); flex-shrink:0; }
+.ri-dl:hover { opacity:.8; }
+
+/* msg */
+.msg { margin-top:11px; padding:9px 13px; border-radius:var(--r-sm); font-size:.78rem; display:none; }
+.msg.show { display:block; }
+.msg.err { background:rgba(217,48,37,.07); border:1px solid rgba(217,48,37,.22); color:var(--danger); }
+.msg.ok { background:rgba(30,138,94,.07); border:1px solid rgba(30,138,94,.22); color:var(--ok); }
+
+/* footer */
+.ft { max-width:920px; margin:0 auto; padding:18px 24px 28px; text-align:center; border-top:1px solid var(--border); margin-top:20px; transition:border-color var(--t); }
+.ft-sig { font-family:var(--font-d); font-size:.75rem; font-weight:500; letter-spacing:.06em; color:var(--txm); }
+.ft-sig b { color:var(--tx2); font-weight:600; letter-spacing:.04em; }
+
+::-webkit-scrollbar{width:5px;height:5px} ::-webkit-scrollbar-track{background:transparent} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+
+<header class="sh">
+  <div class="shi">
+    <div class="logo">
+      <div class="logo-box"><i data-lucide="file-text" style="width:14px;height:14px"></i></div>
+      PDF Split &amp; Merging
+    </div>
+    <button class="tt" id="tt" title="테마 전환"><i data-lucide="sun" id="ticon" style="width:15px;height:15px"></i></button>
+  </div>
+</header>
+
+<main class="main">
+  <div class="mtabs">
+    <button class="mtab active" data-p="split"><i data-lucide="scissors" style="width:14px;height:14px"></i> PDF 분리</button>
+    <button class="mtab" data-p="merge"><i data-lucide="layers" style="width:14px;height:14px"></i> PDF 합치기</button>
+  </div>
+
+  <!-- ═══ SPLIT ═══ -->
+  <div class="panel active" id="panel-split">
+    <div class="card">
+      <div class="slabel">파일 선택</div>
+      <div class="dz" id="sdz">
+        <div class="dz-ico"><i data-lucide="upload-cloud" style="width:19px;height:19px"></i></div>
+        <h3>PDF 파일을 여기에 끌어다 놓으세요</h3>
+        <p style="margin-top:3px">클릭해서 선택 · 브라우저에서 직접 처리 (서버 전송 없음)</p>
+      </div>
+      <input type="file" id="sfi" accept=".pdf">
+      <div id="schip"></div>
+    </div>
+
+    <div class="card" id="sopt" style="display:none">
+      <div class="slabel">분리 방식</div>
+      <div class="stabs">
+        <button class="stab active" data-s="range"><i data-lucide="hash" style="width:12px;height:12px"></i> 페이지 범위</button>
+        <button class="stab" data-s="every"><i data-lucide="copy" style="width:12px;height:12px"></i> 1페이지씩</button>
+        <button class="stab" data-s="pick"><i data-lucide="mouse-pointer-click" style="width:12px;height:12px"></i> 직접 선택</button>
+      </div>
+
+      <div class="opane active" id="op-range">
+        <label class="flabel">페이지 범위</label>
+        <input type="text" id="rInput" placeholder="예: 1-3, 5, 7-10">
+        <p class="fhint">쉼표로 여러 범위 구분 · 각 범위가 별도 PDF로 분리 · ZIP으로 다운로드</p>
+        <div style="margin-top:13px">
+          <button class="prev-btn" id="ranPrevBtn"><i data-lucide="eye" style="width:12px;height:12px"></i> 미리보기</button>
+        </div>
+      </div>
+
+      <div class="opane" id="op-every">
+        <p style="font-size:.84rem;color:var(--tx2);line-height:1.7">모든 페이지를 각각 개별 PDF로 분리합니다.<br>결과물은 <strong>ZIP 파일</strong>로 한 번에 다운로드됩니다.</p>
+      </div>
+
+      <div class="opane" id="op-pick">
+        <div class="pg-header">
+          <div class="gacts">
+            <button class="ghost" id="pAll">전체 선택</button>
+            <button class="ghost" id="pNone">전체 해제</button>
+          </div>
+          <div class="pg-right">
+            <span class="badge" id="sBadge">0 / 0 선택</span>
+            <button class="prev-btn" id="pickPrevBtn" disabled><i data-lucide="eye" style="width:12px;height:12px"></i> 미리보기</button>
+          </div>
+        </div>
+        <div class="pgrid" id="pgrid"></div>
+        <p class="fhint" style="margin-top:8px">선택한 페이지들을 하나의 PDF로 묶어 다운로드합니다</p>
+      </div>
+
+      <div class="div"></div>
+      <div class="msg" id="smsg"></div>
+      <div class="prog" id="sprog"><div class="prog-track"><div class="prog-fill" id="spf"></div></div><div class="prog-lbl" id="spl">처리 중…</div></div>
+      <div class="rlist" id="srl"></div>
+      <button class="btn-p" id="srun" disabled><i data-lucide="scissors" style="width:15px;height:15px"></i> PDF 분리 시작</button>
+    </div>
+  </div>
+
+  <!-- ═══ MERGE ═══ -->
+  <div class="panel" id="panel-merge">
+    <div class="card">
+      <div class="slabel">파일 추가</div>
+      <div class="dz" id="mdz">
+        <div class="dz-ico"><i data-lucide="file-plus-2" style="width:19px;height:19px"></i></div>
+        <h3>합칠 PDF 파일들을 끌어다 놓으세요</h3>
+        <p style="margin-top:3px">클릭해서 선택 · 여러 파일 동시 가능 · 목록에서 순서 드래그 조정</p>
+      </div>
+      <input type="file" id="mfi" accept=".pdf" multiple>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:13px">
+        <div class="slabel" style="margin-bottom:0">파일 목록 <span id="mcnt" style="color:var(--txm);font-weight:400">0개</span></div>
+        <button class="ghost" id="mca">전체 삭제</button>
+      </div>
+      <div class="mlist" id="mlist">
+        <div class="mempty"><i data-lucide="inbox" style="width:28px;height:28px;opacity:.25;display:block;margin:0 auto 8px"></i>파일을 추가하면 여기에 표시됩니다</div>
+      </div>
+
+      <div class="div"></div>
+      <label class="flabel">출력 파일명</label>
+      <input type="text" id="moname" placeholder="merged" value="merged">
+      <p class="fhint">.pdf 확장자 자동 추가</p>
+
+      <div class="msg" id="mmsg"></div>
+      <div class="prog" id="mprog"><div class="prog-track"><div class="prog-fill" id="mpf"></div></div><div class="prog-lbl" id="mpl">병합 중…</div></div>
+      <div class="rlist" id="mrl"></div>
+      <button class="btn-p" id="mrun"><i data-lucide="layers" style="width:15px;height:15px"></i> PDF 합치기 시작</button>
+    </div>
+  </div>
+</main>
+
+<!-- PREVIEW MODAL -->
+<div class="overlay" id="ov">
+  <div class="modal">
+    <div class="mhead">
+      <h3 id="mtitle">페이지 미리보기</h3>
+      <div class="msize">
+        <button data-size="m" class="active">중간</button>
+        <button data-size="l">크게</button>
+      </div>
+      <button class="mclose" id="mc"><i data-lucide="x" style="width:14px;height:14px"></i></button>
+    </div>
+    <div class="mbody size-m" id="mbody"></div>
+  </div>
+</div>
+
+<footer class="ft">
+  <div class="ft-sig">Produced by <b>You Seung-oh</b></div>
+</footer>
+
+<script>
+const drawIcons = () => { if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons(); };
+drawIcons();
+let workerReady = Promise.resolve();
+if (typeof pdfjsLib !== 'undefined') {
+  // 워커를 Blob URL로 변환하여 어떤 환경에서도 정상 동작하도록 함
+  const workerUrls = [
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+    'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+    'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js'
+  ];
+  workerReady = (async () => {
+    for (const url of workerUrls) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const code = await res.text();
+        const blob = new Blob([code], { type: 'application/javascript' });
+        pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
+        console.log('PDF worker 로드 성공:', url);
+        return;
+      } catch(e) {
+        console.warn('워커 로드 실패, 다음 CDN 시도:', url);
+      }
+    }
+    // 모든 CDN 실패 시 직접 경로 지정 (fake worker로 fallback)
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrls[0];
+    console.warn('모든 워커 CDN 실패 - fake worker 모드로 동작합니다.');
+  })();
+}
+
+// 라이브러리 로드 상태 점검
+window.addEventListener('load', () => {
+  const missing = [];
+  if (typeof PDFLib === 'undefined') missing.push('PDF 처리');
+  if (typeof pdfjsLib === 'undefined') missing.push('PDF 미리보기');
+  if (typeof JSZip === 'undefined') missing.push('ZIP 압축');
+  if (missing.length > 0) {
+    const banner = document.createElement('div');
+    banner.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#fff3cd;border-bottom:1px solid #ffc107;color:#7a5d00;padding:11px 18px;text-align:center;font-size:.85rem;z-index:9999;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.08)';
+    banner.innerHTML = `⚠ 일부 라이브러리(${missing.join(', ')}) 로드 실패 — <button onclick="location.reload()" style="margin-left:8px;background:#03c75a;color:#fff;border:none;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer;font-family:inherit">새로고침</button>`;
+    document.body.appendChild(banner);
+    console.warn('일부 라이브러리 로드 실패:', missing);
+  }
+});
+
+/* ── THEME ── */
+const html = document.documentElement;
+const ticon = document.getElementById('ticon');
+function setTheme(t) {
+  html.dataset.theme = t;
+  ticon.setAttribute('data-lucide', t==='dark' ? 'moon' : 'sun');
+  drawIcons();
+  localStorage.setItem('pth', t);
+}
+const saved = localStorage.getItem('pth');
+if (saved) setTheme(saved);
+else if (window.matchMedia('(prefers-color-scheme: dark)').matches) setTheme('dark');
+document.getElementById('tt').addEventListener('click', () => setTheme(html.dataset.theme==='dark'?'light':'dark'));
+
+/* ── MODE TABS ── */
+document.querySelectorAll('.mtab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.mtab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('panel-'+t.dataset.p).classList.add('active');
+}));
+
+/* ════════════════ SPLIT ════════════════ */
+let spB=null, spN=0, spPj=null, spBase='output', selPages=new Set(), spMode='range';
+
+const sdz=document.getElementById('sdz');
+const sfi=document.getElementById('sfi');
+
+setupDZ(sdz, sfi, loadSplitFile);
+
+async function loadSplitFile(file) {
+  if (!file||!file.name.toLowerCase().endsWith('.pdf')) { showMsg('smsg','PDF 파일만 지원합니다.','err'); return; }
+  resetSR();
+  try {
+    const ab = await file.arrayBuffer();
+    spB = new Uint8Array(ab);
+    spBase = file.name.replace(/\.pdf$/i,'');
+
+    // pdf-lib으로 페이지 수 파악 (필수)
+    if (typeof PDFLib === 'undefined') {
+      showMsg('smsg','PDF 라이브러리 로드 실패. 인터넷 연결을 확인하고 새로고침하세요.','err');
+      return;
+    }
+    const ld = await PDFLib.PDFDocument.load(spB);
+    spN = ld.getPageCount();
+
+    // 옵션 메뉴 표시 (썸네일 실패해도 작동)
+    renderSChip(file);
+    document.getElementById('sopt').style.display='block';
+    document.getElementById('srun').disabled=false;
+
+    // pdf.js로 썸네일용 로드 (선택 - 실패해도 분리 기능은 동작)
+    if (typeof pdfjsLib !== 'undefined') {
+      try {
+        await workerReady;
+        spPj = await pdfjsLib.getDocument({data:spB.slice()}).promise;
+        buildGrid();
+      } catch(e) {
+        console.warn('썸네일 생성 실패 (분리 기능은 정상 동작):', e);
+        buildGridFallback();
+      }
+    } else {
+      console.warn('pdfjsLib 미로드 - 텍스트 모드로 표시');
+      buildGridFallback();
+    }
+  } catch(e) {
+    console.error('파일 로드 오류:', e);
+    showMsg('smsg','PDF 파일을 읽을 수 없습니다: '+e.message,'err');
+  }
+}
+
+// 썸네일 생성이 안 될 때 번호만 보여주는 폴백
+function buildGridFallback() {
+  const grid = document.getElementById('pgrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  selPages.clear();
+  updSel();
+  for (let i=1; i<=spN; i++) {
+    const c = document.createElement('div');
+    c.className = 'pcard';
+    c.dataset.p = i;
+    c.innerHTML = `<div class="ph" style="aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--tx2)">${i}</div><div class="pnum">${i}p</div><div class="chk"><i data-lucide="check" style="width:9px;height:9px"></i></div>`;
+    c.addEventListener('click', () => toggleP(i, c));
+    grid.appendChild(c);
+  }
+  drawIcons();
+}
+
+function renderSChip(file) {
+  const el=document.getElementById('schip');
+  el.innerHTML=`<div class="fchip">
+    <div class="fchip-ico"><i data-lucide="file-text" style="width:15px;height:15px"></i></div>
+    <div class="fchip-info"><div class="fchip-name">${file.name}</div><div class="fchip-meta">${spN}페이지 · ${(file.size/1024).toFixed(1)} KB</div></div>
+    <button class="fchip-rm" id="srm"><i data-lucide="x" style="width:12px;height:12px"></i></button>
+  </div>`;
+  drawIcons();
+  document.getElementById('srm').addEventListener('click',()=>{
+    spB=null;spN=0;spPj=null;el.innerHTML='';
+    document.getElementById('sopt').style.display='none';
+    document.getElementById('srun').disabled=true;
+    sfi.value=''; resetSR();
+  });
+}
+
+function resetSR() {
+  document.getElementById('srl').innerHTML='';
+  const m=document.getElementById('smsg'); m.className='msg';
+  document.getElementById('sprog').classList.remove('show');
+  document.getElementById('spf').style.width='0%';
+}
+
+/* sub tabs */
+document.querySelectorAll('.stab').forEach(t => t.addEventListener('click', ()=>{
+  document.querySelectorAll('.stab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.opane').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  spMode=t.dataset.s;
+  document.getElementById('op-'+spMode).classList.add('active');
+  resetSR();
+}));
+
+/* grid */
+async function buildGrid() {
+  const grid=document.getElementById('pgrid');
+  grid.innerHTML=''; selPages.clear(); updSel();
+  for (let i=1;i<=spN;i++) {
+    const c=document.createElement('div');
+    c.className='pcard'; c.dataset.p=i;
+    c.innerHTML=`<div class="ph"><i data-lucide="file" style="width:16px;height:16px"></i></div><div class="pnum">${i}p</div><div class="chk"><i data-lucide="check" style="width:9px;height:9px"></i></div>`;
+    c.addEventListener('click',()=>toggleP(i,c));
+    grid.appendChild(c);
+    renderThumb(i,c);
+  }
+  drawIcons();
+}
+
+async function renderThumb(n,card) {
+  try {
+    const pg=await spPj.getPage(n);
+    const vp=pg.getViewport({scale:.28});
+    const cv=document.createElement('canvas');
+    cv.width=vp.width; cv.height=vp.height;
+    await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+    card.querySelector('.ph').replaceWith(cv);
+  } catch(e){}
+}
+
+function toggleP(n,card) {
+  if(selPages.has(n)){selPages.delete(n);card.classList.remove('sel');}
+  else{selPages.add(n);card.classList.add('sel');}
+  updSel();
+}
+function updSel() {
+  document.getElementById('sBadge').textContent=`${selPages.size} / ${spN} 선택`;
+  document.getElementById('pickPrevBtn').disabled=selPages.size===0;
+}
+document.getElementById('pAll').addEventListener('click',()=>{
+  for(let i=1;i<=spN;i++) selPages.add(i);
+  document.querySelectorAll('.pcard').forEach(c=>c.classList.add('sel'));
+  updSel();
+});
+document.getElementById('pNone').addEventListener('click',()=>{
+  selPages.clear();
+  document.querySelectorAll('.pcard').forEach(c=>c.classList.remove('sel'));
+  updSel();
+});
+
+/* preview modal */
+const ov=document.getElementById('ov');
+document.getElementById('mc').addEventListener('click',()=>ov.classList.remove('show'));
+ov.addEventListener('click',e=>{if(e.target===ov)ov.classList.remove('show');});
+
+// 크기 토글 (중간/크게)
+document.querySelectorAll('.msize button').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.msize button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const mb=document.getElementById('mbody');
+    mb.classList.remove('size-m','size-l');
+    mb.classList.add('size-'+btn.dataset.size);
+  });
+});
+
+async function openPrev(pages, title) {
+  document.getElementById('mtitle').textContent=title;
+  const mb=document.getElementById('mbody');
+  mb.innerHTML='<div style="grid-column:1/-1;text-align:center;padding:48px 32px;color:var(--txm);font-size:.85rem"><i data-lucide="loader-2" style="width:24px;height:24px;animation:spin 1s linear infinite;display:block;margin:0 auto 10px"></i>렌더링 중…</div>';
+  ov.classList.add('show');
+  drawIcons();
+  mb.innerHTML='';
+  // 화질 좋게 렌더링 (스케일 1.3 + devicePixelRatio 고려)
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const scale = 1.3 * dpr;
+  for (const n of pages) {
+    const pc=document.createElement('div'); pc.className='pv-card';
+    const lbl=document.createElement('div'); lbl.className='pv-num'; lbl.textContent=`Page ${n}`;
+    pc.appendChild(lbl); mb.appendChild(pc);
+    try {
+      const pg=await spPj.getPage(n);
+      const vp=pg.getViewport({scale:scale});
+      const cv=document.createElement('canvas');
+      cv.width=vp.width; cv.height=vp.height;
+      // CSS 표시 크기는 그리드가 결정, 캔버스 해상도만 고화질
+      cv.style.width='100%'; cv.style.height='auto';
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+      pc.insertBefore(cv,lbl);
+    } catch(e){
+      const err=document.createElement('div');
+      err.style.cssText='aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;color:var(--txm);font-size:.75rem;background:var(--surface2);border-radius:4px;width:100%';
+      err.textContent='렌더 실패';
+      pc.insertBefore(err,lbl);
+    }
+  }
+}
+
+document.getElementById('ranPrevBtn').addEventListener('click',()=>{
+  if(!spPj) return;
+  const raw=document.getElementById('rInput').value.trim();
+  if(!raw){showMsg('smsg','범위를 먼저 입력하세요.','err');return;}
+  const segs=parseRanges(raw);
+  if(!segs){showMsg('smsg','올바른 형식이 아닙니다. 예: 1-3, 5, 7-10','err');return;}
+  const all=[];
+  for(const s of segs){const p=expRange(s,spN);if(!p){showMsg('smsg',`범위 "${s}"가 유효하지 않습니다.`,'err');return;}all.push(...p);}
+  const u=[...new Set(all)].sort((a,b)=>a-b);
+  openPrev(u,`미리보기 — ${u.length}페이지`);
+});
+
+document.getElementById('pickPrevBtn').addEventListener('click',()=>{
+  if(!selPages.size) return;
+  const p=[...selPages].sort((a,b)=>a-b);
+  openPrev(p,`선택 미리보기 — ${p.length}페이지`);
+});
+
+/* run split */
+document.getElementById('srun').addEventListener('click',async()=>{
+  if(!spB) return;
+  resetSR();
+  document.getElementById('srun').disabled=true;
+  if(spMode==='range') await doRange();
+  else if(spMode==='every') await doEvery();
+  else await doPick();
+  document.getElementById('srun').disabled=false;
+});
+
+async function doRange() {
+  const raw=document.getElementById('rInput').value.trim();
+  if(!raw){showMsg('smsg','페이지 범위를 입력하세요.','err');return;}
+  const segs=parseRanges(raw);
+  if(!segs){showMsg('smsg','올바른 형식으로 입력하세요. 예: 1-3, 5, 7-10','err');return;}
+  const zip=new JSZip();
+  showProg('s',true);
+  for(let i=0;i<segs.length;i++){
+    const seg=segs[i], pages=expRange(seg,spN);
+    if(!pages){showMsg('smsg',`범위 "${seg}"가 유효하지 않습니다.`,'err');break;}
+    const bytes=await exPages(pages);
+    zip.file(`${spBase}_${seg.replace('-','~')}.pdf`,bytes);
+    setProg('s',(i+1)/segs.length*85,`${i+1}/${segs.length} 추출 완료`);
+  }
+  setProg('s',95,'ZIP 압축 중…');
+  const blob=await zip.generateAsync({type:'blob'});
+  setProg('s',100,'완료');
+  showProg('s',false);
+  addSR(`${spBase}_분리_${segs.length}개.zip`,URL.createObjectURL(blob),`${segs.length}개 파일 · ZIP`);
+  showMsg('smsg',`${segs.length}개 파일을 ZIP으로 압축했습니다.`,'ok');
+}
+
+async function doEvery() {
+  showProg('s',true);
+  const zip=new JSZip();
+  for(let i=1;i<=spN;i++){
+    const bytes=await exPages([i]);
+    zip.file(`${spBase}_p${String(i).padStart(3,'0')}.pdf`,bytes);
+    setProg('s',i/spN*85,`${i} / ${spN} 페이지`);
+  }
+  setProg('s',95,'ZIP 압축 중…');
+  const blob=await zip.generateAsync({type:'blob'});
+  setProg('s',100,'완료');
+  showProg('s',false);
+  addSR(`${spBase}_전체_${spN}페이지.zip`,URL.createObjectURL(blob),`${spN}개 파일 · ZIP`);
+  showMsg('smsg',`${spN}개 파일을 ZIP으로 압축했습니다.`,'ok');
+}
+
+async function doPick() {
+  if(!selPages.size){showMsg('smsg','페이지를 선택하세요.','err');return;}
+  const pages=[...selPages].sort((a,b)=>a-b);
+  showProg('s',true);
+  setProg('s',40,'페이지 추출 중…');
+  const bytes=await exPages(pages);
+  setProg('s',100,'완료');
+  showProg('s',false);
+  const lbl=pages.length>6?`${pages[0]}~${pages[pages.length-1]}p`:`p${pages.join(',')}`;
+  addSR(`${spBase}_선택(${lbl}).pdf`,URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),`${pages.length}페이지`);
+  showMsg('smsg','선택한 페이지 PDF가 준비됐습니다.','ok');
+}
+
+async function exPages(nums) {
+  const src=await PDFLib.PDFDocument.load(spB);
+  const doc=await PDFLib.PDFDocument.create();
+  const copied=await doc.copyPages(src,nums.map(n=>n-1));
+  copied.forEach(p=>doc.addPage(p));
+  return await doc.save();
+}
+
+function addSR(name,url,meta) {
+  const d=document.createElement('div'); d.className='ritem';
+  d.innerHTML=`<div class="ri-ico"><i data-lucide="check-circle-2" style="width:17px;height:17px"></i></div>
+  <div class="ri-info"><div class="ri-name">${name}</div><div class="ri-meta">${meta}</div></div>
+  <a class="ri-dl" href="${url}" download="${name}"><i data-lucide="download" style="width:12px;height:12px"></i> 다운로드</a>`;
+  document.getElementById('srl').appendChild(d);
+  drawIcons();
+}
+
+/* ════════════════ MERGE ════════════════ */
+let mFiles=[];
+
+setupDZ(document.getElementById('mdz'), document.getElementById('mfi'), null, true);
+
+async function addMFiles(files) {
+  for(const f of files){
+    if(!f.name.toLowerCase().endsWith('.pdf')) continue;
+    const ab=await f.arrayBuffer();
+    const bytes=new Uint8Array(ab);
+    const ld=await PDFLib.PDFDocument.load(bytes);
+    mFiles.push({file:f, bytes, pc:ld.getPageCount()});
+  }
+  renderMList();
+  document.getElementById('mfi').value='';
+}
+
+function renderMList() {
+  const list=document.getElementById('mlist');
+  document.getElementById('mcnt').textContent=`${mFiles.length}개`;
+  if(!mFiles.length){
+    list.innerHTML='<div class="mempty"><i data-lucide="inbox" style="width:28px;height:28px;opacity:.25;display:block;margin:0 auto 8px"></i>파일을 추가하면 여기에 표시됩니다</div>';
+    drawIcons(); return;
+  }
+  list.innerHTML=mFiles.map((f,i)=>`
+    <div class="mitem" draggable="true" data-i="${i}">
+      <div class="mi-drag"><i data-lucide="grip-vertical" style="width:14px;height:14px"></i></div>
+      <div class="mi-ico"><i data-lucide="file-text" style="width:15px;height:15px"></i></div>
+      <div class="mi-info"><div class="mi-name">${f.file.name}</div><div class="mi-meta">${f.pc}페이지 · ${(f.file.size/1024).toFixed(1)} KB</div></div>
+      <button class="mi-rm" data-i="${i}"><i data-lucide="x" style="width:12px;height:12px"></i></button>
+    </div>`).join('');
+  drawIcons();
+  document.querySelectorAll('.mi-rm').forEach(b=>b.addEventListener('click',()=>{mFiles.splice(+b.dataset.i,1);renderMList();}));
+  initDrag();
+}
+
+function initDrag() {
+  const items=document.querySelectorAll('.mitem');
+  let drag=null;
+  items.forEach(it=>{
+    it.addEventListener('dragstart',()=>{drag=it;setTimeout(()=>it.style.opacity='.4',0);});
+    it.addEventListener('dragend',()=>{it.style.opacity='1';drag=null;document.querySelectorAll('.mitem').forEach(x=>x.classList.remove('drag-over'));});
+    it.addEventListener('dragover',e=>{e.preventDefault();if(drag&&drag!==it){document.querySelectorAll('.mitem').forEach(x=>x.classList.remove('drag-over'));it.classList.add('drag-over');}});
+    it.addEventListener('drop',()=>{
+      if(!drag||drag===it) return;
+      const all=[...document.querySelectorAll('.mitem')];
+      const oi=+drag.dataset.i, ni=+it.dataset.i;
+      const tmp=mFiles.splice(oi,1)[0];
+      mFiles.splice(ni,0,tmp);
+      renderMList();
+    });
+  });
+}
+
+document.getElementById('mca').addEventListener('click',()=>{mFiles=[];renderMList();document.getElementById('mrl').innerHTML='';document.getElementById('mmsg').className='msg';});
+
+document.getElementById('mrun').addEventListener('click',async()=>{
+  if(mFiles.length<2){showMsg('mmsg','파일을 2개 이상 추가하세요.','err');return;}
+  document.getElementById('mmsg').className='msg';
+  document.getElementById('mrl').innerHTML='';
+  document.getElementById('mrun').disabled=true;
+  showProg('m',true);
+  const merged=await PDFLib.PDFDocument.create();
+  for(let i=0;i<mFiles.length;i++){
+    const src=await PDFLib.PDFDocument.load(mFiles[i].bytes);
+    const pgs=await merged.copyPages(src,src.getPageIndices());
+    pgs.forEach(p=>merged.addPage(p));
+    setProg('m',(i+1)/mFiles.length*90,`${i+1} / ${mFiles.length} 파일 병합 중`);
+  }
+  setProg('m',98,'저장 중…');
+  const bytes=await merged.save();
+  setProg('m',100,'완료');
+  showProg('m',false);
+  const blob=new Blob([bytes],{type:'application/pdf'});
+  const url=URL.createObjectURL(blob);
+  const oname=(document.getElementById('moname').value.trim()||'merged')+'.pdf';
+  const tot=mFiles.reduce((s,f)=>s+f.pc,0);
+  const d=document.createElement('div'); d.className='ritem';
+  d.innerHTML=`<div class="ri-ico"><i data-lucide="check-circle-2" style="width:17px;height:17px"></i></div>
+  <div class="ri-info"><div class="ri-name">${oname}</div><div class="ri-meta">${mFiles.length}개 파일 · 총 ${tot}페이지</div></div>
+  <a class="ri-dl" href="${url}" download="${oname}"><i data-lucide="download" style="width:12px;height:12px"></i> 다운로드</a>`;
+  document.getElementById('mrl').appendChild(d);
+  drawIcons();
+  showMsg('mmsg',`${mFiles.length}개 파일이 성공적으로 합쳐졌습니다.`,'ok');
+  document.getElementById('mrun').disabled=false;
+});
+
+/* ════ UTILS ════ */
+function setupDZ(dz, fi, singleCb, isMulti=false) {
+  dz.addEventListener('click',()=>fi.click());
+  dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over');});
+  dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+  dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');
+    if(isMulti) addMFiles(e.dataTransfer.files);
+    else if(singleCb) singleCb(e.dataTransfer.files[0]);
+  });
+  fi.addEventListener('change',()=>{
+    if(isMulti) addMFiles(fi.files);
+    else if(singleCb&&fi.files[0]) singleCb(fi.files[0]);
+  });
+}
+
+function parseRanges(raw) {
+  const p=raw.split(',').map(s=>s.trim()).filter(Boolean);
+  if(!p.length) return null;
+  for(const x of p) if(!/^\d+(-\d+)?$/.test(x)) return null;
+  return p;
+}
+function expRange(seg,max) {
+  if(seg.includes('-')){const[a,b]=seg.split('-').map(Number);if(a<1||b>max||a>b)return null;const r=[];for(let i=a;i<=b;i++)r.push(i);return r;}
+  const n=Number(seg);if(n<1||n>max)return null;return[n];
+}
+function showMsg(id,text,type){const el=document.getElementById(id);el.textContent=text;el.className=`msg ${type} show`;}
+function showProg(w,s){document.getElementById(w+'prog').classList.toggle('show',s);}
+function setProg(w,p,t){document.getElementById(w+'pf').style.width=p+'%';document.getElementById(w+'pl').textContent=t;}
+</script>
+</body>
+</html>
